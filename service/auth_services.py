@@ -72,8 +72,8 @@ class AuthService:
             },
         }
 
-    def usuario_de_token(self, token: Optional[str]):
-        """Endpoints protegidos: devuelve el usuario de una sesión válida. Sin token, con token inválido,
+    def sesion_de_token(self, token: Optional[str]) -> tuple:
+        """Endpoints protegidos: (usuario, modo_activo) de una sesión válida. Sin token, con token inválido,
         alterado, vencido o de una sesión cerrada (o de una cuenta que ya no está activa) responde 401."""
         datos = decodificar_token(token) if token else None
         sesion = self.repo_auth.obtener_sesion(datos["jti"]) if datos else None
@@ -82,7 +82,11 @@ class AuthService:
         usuario = self.repo_usuarios.obtener_por_id(sesion["id_usuario"])
         if usuario is None or not usuario.esta_activo() or str(usuario.id_usuario) != datos["sub"]:
             raise NoAutenticado(MSG_SESION_INVALIDA)
-        return usuario
+        return usuario, sesion["modo_activo"]
+
+    def usuario_de_token(self, token: Optional[str]):
+        """Igual que sesion_de_token, pero solo devuelve el usuario."""
+        return self.sesion_de_token(token)[0]
 
     def cerrar_sesion(self, token: Optional[str]) -> None:
         """HU-024: invalida el token de la sesión y registra el cierre con fecha y hora.
