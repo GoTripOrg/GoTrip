@@ -19,6 +19,11 @@ class RolService:
         roles = [self.repo.obtener_por_nombre(n) for n in nombres]
         return any(r is not None and r.tiene_permiso(codigo) for r in roles)
 
+    def verificar_permiso(self, usuario: Usuario, codigo: str, mensaje: str) -> None:
+        """403 con el mensaje de la HU si ninguno de los roles de la cuenta tiene el permiso."""
+        if not self.tiene_permiso(usuario, codigo):
+            raise SinPermiso(mensaje)
+
     def verificar_permiso_consulta(self, usuario: Usuario) -> None:
         if not self.tiene_permiso(usuario, PERMISO_ROLES_CONSULTAR):
             raise SinPermiso(MSG_SIN_PERMISO)

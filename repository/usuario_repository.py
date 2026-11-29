@@ -54,6 +54,15 @@ class UsuarioRepository:
             self._siguiente_id += 1
             return nuevo
 
+    def agregar_rol_interno(self, id_usuario: int, rol: str) -> bool:
+        """Guarda la asignación; False si el usuario ya tenía ese rol (como una restricción de unicidad)."""
+        with self._lock:
+            usuario = self.obtener_por_id(id_usuario)
+            if usuario is None or rol in usuario.roles_internos:
+                return False
+            usuario.roles_internos.append(rol)
+            return True
+
     def crear_si_no_existe_rol(self, rol: str, **campos) -> Optional[Usuario]:
         """Crea el usuario con ese rol solo si ningún otro lo tiene, en una sola operación
         (como una restricción de unicidad en la base de datos). None si ya existe."""

@@ -1,16 +1,21 @@
 """Capa API: rutas de usuarios. Solo recibe la petición, llama al servicio y devuelve la respuesta.
 Los errores los atiende GlobalException (carpeta global_exception)."""
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, Path
 
-from domain.usuario_domain import (MSG_MODO, AdministradorInicialCreate, RespuestaAdministrador, RespuestaRegistro,
-                                 UsuarioCreate)
+from api.auth_api import usuario_autenticado
+from domain.rol_domain import PERMISO_USUARIOS_ASIGNAR_ROL
+from domain.usuario_domain import (MSG_MODO, AdministradorInicialCreate, AsignarRolRequest, RespuestaAdministrador,
+                                   RespuestaAsignacion, RespuestaRegistro, UsuarioCreate)
 from global_exception import GlobalException
+from repository.rol_repository import rol_repository
 from repository.tipo_documento_repository import tipo_documento_repository
 from repository.usuario_repository import usuario_repository
-from service.usuario_services import UsuarioService
+from service.rol_services import RolService
+from service.usuario_services import MSG_ROL_ASIGNADO, MSG_SIN_PERMISO_ASIGNAR, UsuarioService
 
 router = APIRouter(prefix="/usuarios", tags=["MOD-04 · Usuarios y acceso"])
-service = UsuarioService(repo=usuario_repository, repo_tipos=tipo_documento_repository)
+service = UsuarioService(repo=usuario_repository, repo_tipos=tipo_documento_repository,
+                         repo_roles=rol_repository)
 
 MSG_503 = "No fue posible registrar la cuenta. Intente de nuevo más tarde"
 
@@ -357,3 +362,43 @@ def registrar_administrador_inicial(datos: AdministradorInicialCreate = Body(...
     El correo y el documento no pueden repetirse (RN-01). La contraseña se guarda solo como hash."""
     return RespuestaAdministrador(mensaje="Cuenta administradora inicial registrada correctamente",
                                   data=service.registrar_administrador_inicial(datos), success=True)
+
+
+# ── HU-025 · Asignar rol a un usuario ────────────────────────────────────────
+servicio_roles = RolService(repo=rol_repository)
+MSG_503_ASIGNAR = "No fue posible asignar el rol. Intente de nuevo más tarde"
+
+
+def con_permiso_de_asignar(usuario=Depends(usuario_autenticado)):
+    """Dependencia: sesión válida (401) y permiso USUARIOS_ASIGNAR_ROL (403), antes de leer la ruta y el cuerpo."""
+    servicio_roles.verificar_permiso(usuario, PERMISO_USUARIOS_ASIGNAR_ROL, MSG_SIN_PERMISO_ASIGNAR)
+    return usuario
+
+
+EJEMPLOS_ASIGNAR = {
+    "rol_interno": _ejemplo("Casos 1, 6, 7, 9, 10, 11, 16 y 17 · Rol interno Gestor de soporte (id_rol 4)",
+                            "Cambie el id_usuario de la ruta según el caso.", {"id_rol": 4}),
+    "caso_03": _ejemplo("Caso 3 · Falta el rol (HTTP 400)", "Esperado: HTTP 400 · «Debe indicar el rol que desea asignar».", {}),
+    "caso_04": _ejemplo("Caso 4 · Rol de modo de uso: Viajero (HTTP 400)",
+                        "Esperado: HTTP 400 · «Los roles Viajero y Proveedor los elige el propio usuario y no se asignan».",
+                        {"id_rol": 1}),
+    "caso_08": _ejemplo("Caso 8 · Rol inexistente (HTTP 404)", "Esperado: HTTP 404 · «El rol indicado no existe».",
+                        {"id_rol": 9999}),
+    "caso_14": _ejemplo("Caso 14 · Tipo de dato incorrecto (HTTP 400)",
+                        "Esperado: HTTP 400 · «Uno de los campos tiene un tipo de dato incorrecto».", {"id_rol": "abc"}),
+}
+
+
+@router.post(
+    "/{id_usuario}/roles", status_code=201, response_model=RespuestaAsignacion,
+    summary="HU-025 · Asignar rol a un usuario",
+    dependencies=[Depends(GlobalException.exigir_json), Depends(GlobalException.simular_falla(MSG_503_ASIGNAR))],
+)
+def asignar_rol(id_usuario: int = Path(..., gt=0, description="Usuario que recibe el rol (entero positivo)"),
+                datos: AsignarRolRequest = Body(..., openapi_examples=EJEMPLOS_ASIGNAR),
+                administrador=Depends(con_permiso_de_asignar)):
+    """Requiere **token de acceso** de Administrador (botón *Authorize*). Asigna uno de los roles internos
+    (Administrador, Gestor de soporte, Verificador legal, Aprobador de liquidaciones o Moderador de reseñas);
+    Viajero y Proveedor los elige el propio usuario. Los permisos del rol aplican en los accesos posteriores."""
+    return RespuestaAsignacion(mensaje=MSG_ROL_ASIGNADO, data=service.asignar_rol(administrador, id_usuario, datos),
+                               success=True)

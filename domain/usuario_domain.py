@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator, model_validator
 
 from global_exception import MSG_OBLIGATORIOS, MSG_TIPO
 
@@ -195,6 +195,42 @@ class RespuestaAdministrador(BaseModel):
     success: bool
 
 
+# ── HU-025: asignar un rol interno a un usuario ──────────────────────────────
+MSG_FALTA_ROL = "Debe indicar el rol que desea asignar"
+
+
+class AsignarRolRequest(BaseModel):
+    """Cuerpo de POST /api/v1/usuarios/{id_usuario}/roles."""
+    model_config = ConfigDict(extra="forbid")
+
+    id_rol: StrictInt = Field(..., description="Rol interno: 3 Administrador, 4 Gestor de soporte, 5 Verificador legal, "
+                                                "6 Aprobador de liquidaciones o 7 Moderador de reseñas")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _rol_presente(cls, datos):
+        if isinstance(datos, dict) and "id_rol" not in datos:
+            raise ValueError(MSG_FALTA_ROL)
+        return datos
+
+
+class RolAsignado(BaseModel):
+    id_rol: int
+    nombre: str
+
+
+class AsignacionResponse(BaseModel):
+    id_usuario: int
+    roles_actuales: list[RolAsignado]
+
+
+class RespuestaAsignacion(BaseModel):
+    """Envoltorio de la respuesta exitosa de HU-025."""
+    mensaje: str
+    data: AsignacionResponse
+    success: bool
+
+
 class Usuario:
     def __init__(self, id_usuario: int, nombres: str, apellidos: str, correo: str, id_tipo_documento: int,
                  numero_documento: str, telefono: str, hash_contrasena: str, modo_uso: Optional[str],
@@ -222,6 +258,9 @@ class Usuario:
 
     def es_administrador(self) -> bool:
         return ROL_ADMINISTRADOR in self.roles_internos
+
+    def tiene_rol(self, nombre: str) -> bool:
+        return nombre in self.roles_internos
 
     def to_response_administrador(self) -> dict:
         """HU-165: datos básicos de la cuenta administradora."""
