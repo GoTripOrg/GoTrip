@@ -116,3 +116,8 @@ def cerrar_sesion(credenciales: Optional[HTTPAuthorizationCredentials] = Depends
     cierre con fecha y hora: desde ese momento cualquier petición con ese token responde 401."""
     service.cerrar_sesion(credenciales.credentials if credenciales else None)
     return RespuestaLogout(mensaje=MSG_LOGOUT, data=None, success=True)
+
+
+def sesion_autenticada(credenciales: Optional[HTTPAuthorizationCredentials] = Depends(bearer)):
+    """Dependencia: (usuario, modo_activo) de la sesión del token Bearer; si no es válida responde 401."""
+    return service.sesion_de_token(credenciales.credentials if credenciales else None)
