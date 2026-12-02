@@ -117,13 +117,16 @@ class GlobalException:
     @staticmethod
     def simular_falla(mensaje_503: str):
         """Dependencia: permite probar en Swagger el 503 y el 500 con el campo X-Simular-Falla = bd | error."""
-        async def _dependencia(x_simular_falla: Optional[str] = Header(
+        async def _dependencia(request: Request, x_simular_falla: Optional[str] = Header(
                 None, alias="X-Simular-Falla",
                 description="Solo para pruebas: escriba bd (503) o error (500). Déjelo vacío en el uso normal.")):
             falla = (x_simular_falla or "").lower()
             if falla == "bd":
                 raise NoDisponible(mensaje_503)
             if falla == "error":
+                # Se lee el cuerpo antes de fallar: si queda sin leer (p. ej. un formulario multipart que aún no se
+                # ha leído), el servidor cierra la conexión con datos pendientes y el cliente pierde la respuesta 500.
+                await request.body()
                 raise RuntimeError("Falla no controlada simulada")
         return _dependencia
 
