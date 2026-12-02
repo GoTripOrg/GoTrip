@@ -24,6 +24,7 @@ MSG_TIPO = "Uno de los campos tiene un tipo de dato incorrecto"
 MSG_EXTRA = "La petición contiene campos no permitidos"
 MSG_LARGO = "Uno de los campos supera la longitud máxima permitida"
 MSG_CONTENT_TYPE = "El tipo de contenido debe ser application/json"
+MSG_CONTENT_TYPE_MULTIPART = "El tipo de contenido debe ser multipart/form-data"
 
 
 # ── Errores de negocio: el servicio lanza uno y GlobalException responde con su código ──
@@ -59,6 +60,11 @@ class NoEncontrado(ErrorNegocio):
 class Conflicto(ErrorNegocio):
     """El estado actual impide la operación: duplicados o reglas de estado (409)."""
     codigo = 409
+
+
+class DemasiadoGrande(ErrorNegocio):
+    """Un archivo supera el tamaño máximo permitido (413)."""
+    codigo = 413
 
 
 class TipoContenido(ErrorNegocio):
@@ -103,15 +109,24 @@ class GlobalException:
                 raise TipoContenido(MSG_CONTENT_TYPE)
 
     @staticmethod
+    async def exigir_multipart(request: Request):
+        """Dependencia: el Content-Type debe ser multipart/form-data (endpoints con carga de archivos) (415)."""
+        if not request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+            raise TipoContenido(MSG_CONTENT_TYPE_MULTIPART)
+
+    @staticmethod
     def simular_falla(mensaje_503: str):
         """Dependencia: permite probar en Swagger el 503 y el 500 con el campo X-Simular-Falla = bd | error."""
-        async def _dependencia(x_simular_falla: Optional[str] = Header(
+        async def _dependencia(request: Request, x_simular_falla: Optional[str] = Header(
                 None, alias="X-Simular-Falla",
                 description="Solo para pruebas: escriba bd (503) o error (500). Déjelo vacío en el uso normal.")):
             falla = (x_simular_falla or "").lower()
             if falla == "bd":
                 raise NoDisponible(mensaje_503)
             if falla == "error":
+                # Se lee el cuerpo antes de fallar: si queda sin leer (p. ej. un formulario multipart que aún no se
+                # ha leído), el servidor cierra la conexión con datos pendientes y el cliente pierde la respuesta 500.
+                await request.body()
                 raise RuntimeError("Falla no controlada simulada")
         return _dependencia
 
