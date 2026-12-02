@@ -16,6 +16,7 @@ from api.usuario_api import router as usuario_router, router_administrador  # no
 from api.parametro_api import router as parametro_router  # noqa: E402
 from api.rol_api import router as rol_router  # noqa: E402
 from api.perfil_viajero_api import router as perfil_viajero_router  # noqa: E402
+from api.empresa_api import router as empresa_router  # noqa: E402
 
 app = FastAPI(
     title="GoTrip – Servicios web (MVP)",
@@ -34,6 +35,7 @@ app.include_router(router_administrador, prefix="/api/v1")
 app.include_router(parametro_router, prefix="/api/v1")
 app.include_router(rol_router, prefix="/api/v1")
 app.include_router(perfil_viajero_router, prefix="/api/v1")
+app.include_router(empresa_router, prefix="/api/v1")
 
 
 # Ruta raíz — bienvenida
